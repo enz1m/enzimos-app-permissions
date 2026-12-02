@@ -11,9 +11,8 @@ and system-installed apps for the current user. Changed or unavailable
 policy blocks writes. Writes report readback failures separately and never blindly
 undo an unknown state. Apps must restart to use changed static sandbox policy.
 
-Static `inspect` does not read portal grants; its `portal_grants` field names
-`portal.inspect`, which reads them. Static access can bypass portal-specific
-controls. No per-sensor allow-once claim is made.
+Static `inspect` names `portal.inspect` in its `portal_grants` field. Use that
+method to read remembered portal grants. Broad static access can bypass them.
 
 `enzimos-app-permissions` is one Rust binary: a single bounded JSON request on
 stdin, one final JSON response on stdout. See the [protocol](docs/PROTOCOL.md) for request fields and optional progress frames. Methods include `inspect`,

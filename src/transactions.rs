@@ -101,7 +101,6 @@ pub fn permission_additions(previous: &Value, current: &Value) -> Vec<Value> {
                     continue;
                 }
             }
-            // Python normalized a removed list declaration to "" before falling through.
             let value = if group == "Context" && LISTS.contains(&key.as_str()) {
                 Some(value.unwrap_or(""))
             } else {
@@ -351,7 +350,7 @@ impl Context<'_> {
             return refused(crate::reason::APP_NOT_RESOLVED);
         }
         if self.action == "update" {
-            // Bind concurrent installed-state changes too, not only the remote tip.
+            // The token must detect concurrent changes to the installed application.
             let (name, arch, branch) = (
                 cstring(&self.app_id)?,
                 cstring(&self.arch)?,
@@ -465,7 +464,6 @@ unsafe extern "C" fn on_changed(progress: Ptr, data: Ptr) {
     let packages = prepared["operations"].as_array().map_or(0, Vec::len);
     let index = entry.number.min(packages).max(1);
     let reference = text(unsafe { ffi::flatpak_transaction_operation_get_ref(entry.operation.0) });
-    // Per-operation progress with an explicit package count, not a time estimate.
     if let Some(sink) = context.progress.as_mut() {
         sink(
             json!({"ref": reference, "operation_percent": value, "package": index, "packages": packages}),
@@ -625,8 +623,7 @@ pub fn perform_in<'a>(
     let cancellable = Object(unsafe { ffi::g_cancellable_new() });
     // A watchdog cancels a stuck transaction; cancellation is thread-safe in GIO.
     let (stop, stopped) = mpsc::channel::<()>();
-    // Installs and updates may download gigabytes on slow links: cancel only
-    // when progress stalls, within an outer bound. Reviews stay short.
+    // During downloads, bound idle time so slow links can still finish.
     let (stall, total) = if review_token.is_none() {
         (Duration::from_secs(120), Duration::from_secs(120))
     } else {
@@ -711,10 +708,7 @@ fn deploy<'a>(
     })
     .map_err(unavailable)?;
     unsafe { ffi::flatpak_transaction_set_no_interaction(tx.0, 1) };
-    // Like `flatpak install --user`, resolve runtimes already deployed in the
-    // system installation instead of requiring the source remote to carry
-    // them. Without this, an app from a local remote with no runtimes never
-    // reaches `ready` and no review exists (shell #127 reinstall).
+    // Use system runtimes so apps from remotes without runtimes can reach transaction review.
     unsafe { ffi::flatpak_transaction_add_default_dependency_sources(tx.0) };
     let c_app = cstring(app_id)?;
     let c_remote = cstring(remote)?;
@@ -781,8 +775,6 @@ fn deploy<'a>(
             )
         })
         .map_err(unavailable)?;
-        // A reinstall names the branch and arch it was removed from; otherwise
-        // the remote's default branch and this machine's arch.
         let default_branch =
             owned(unsafe { ffi::flatpak_remote_get_default_branch(remote_object.0) })
                 .filter(|b| !b.is_empty())
@@ -905,8 +897,7 @@ fn deploy<'a>(
     drop(context);
     if let Err(failure) = completed {
         if review_token.is_none() {
-            // A review only exists once `ready` resolved the plan; a failure
-            // before it is a refusal with a bounded reason, never a result.
+            // A failure before the ready callback leaves no reviewed plan.
             return match prepared {
                 Some(plan) => Ok(json!({"status": "review-required", "plan": plan})),
                 None => Err(review_failure(failure)),

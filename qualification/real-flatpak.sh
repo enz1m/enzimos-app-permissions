@@ -1,9 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Real libflatpak check of a built enzimos-app-permissions binary. Everything
-# lives under WORKDIR: a private HOME (user installation) and an unsigned local
-# repository with a one-file runtime and app.
-# usage: real-flatpak.sh BINARY WORKDIR
+# Usage: real-flatpak.sh BINARY WORKDIR
 set -euo pipefail
 binary=$(realpath "$1"); work=$(realpath "$2")
 [[ -d $work && -z $(ls -A "$work") ]] || { echo "WORKDIR must be an empty directory" >&2; exit 2; }

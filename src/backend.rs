@@ -83,8 +83,7 @@ pub fn run_flatpak(args: &[String], deadline: Instant) -> Result<String> {
     );
     reader(1, Box::new(child.stderr.take().unwrap()), total, done);
     let group = child.id() as i32;
-    // Both pipes must close (or overflow) by the deadline; a descendant that
-    // keeps a pipe open cannot hold this call past it.
+    // A descendant can inherit the pipes, so wait for EOF only within the deadline.
     let mut outputs: [Option<std::result::Result<Vec<u8>, ()>>; 2] = [None, None];
     while outputs.iter().any(Option::is_none) {
         let remaining = deadline.saturating_duration_since(Instant::now());
@@ -346,8 +345,7 @@ fn apply_reviewed(
     args.extend(options);
     args.extend(strings(&["--", &subject.app_id]));
     execute(&args, Instant::now() + DEADLINE)?;
-    // A successful write followed by failed readback is not verified, nor
-    // authority to roll back an unknown policy.
+    // A readback failure leaves the applied policy unverified and makes rollback unsafe.
     Ok(match inspect(execute, subject) {
         Ok(after) => json!({"status": "applied", "snapshot": after, "restart_required": true}),
         Err(_) => json!({"status": "applied-readback-unavailable", "restart_required": true}),

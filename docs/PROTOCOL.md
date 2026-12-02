@@ -24,7 +24,7 @@ GError domain and code or a fixed refusal, never from a message, path or URL.
 | `update.confirm` | app_id, remote, optional installation, review_token, changes | re-resolved update plan, retained restrictions, and installed commit readback |
 | `portal.change` | app_id, review_token, table, resource, values | modified grant and readback; values null resets only this app's grant |
 
-An override edit is `{category, value, allow}`. Category names initially supported:
+An override edit is `{category, value, allow}`. Supported categories are
 `shared`, `sockets`, `devices`, `features`, `filesystems`, `session_bus`,
 `system_bus`, `environment`, `persistent` (additions only). Bus values use
 `well.known.Name=talk` or `=own`; deny removes talk/own access. Environment grants
@@ -56,9 +56,8 @@ A table listing more than 128 resources (or an oversized resource ID) reports
 `status: too-large` and contributes no grants; the other tables are still read.
 
 Portal yes/no edits are limited to recognized table semantics. Location accuracy,
-document grants and new formats stay read-only pending dedicated adapters. No
-allow-once or guaranteed immediate revocation claim. Static edits require app
-restart, which remains a user action.
+document grants and unrecognized formats are read-only. Static edits take effect
+when the user restarts the app.
 
 Installation consent binds the full resolved libflatpak transaction, not a
 standalone remote metadata query. Each app/runtime commit, complete metadata,
@@ -95,12 +94,6 @@ frames are emitted per operation. The worker cancels a confirmation after 300 s
 without transaction signals while an operation is downloading; once its download
 reaches 100% (deploy, triggers, prune) only the 6 h overall bound applies. With streaming
 absent/false there is exactly one response.
-
-A private network/filesystem namespace qualification exercises real libflatpak
-prepare/abort, stale-token refusal, app/runtime install, progress callbacks,
-computed-context restriction and concurrent-policy refusal. Its unsigned local
-fixture remote is test-only and grants no release trust. Installed Store/Settings
-consumer and portal service acceptance are separate gates.
 
 ## Reviewed updates
 

@@ -43,7 +43,6 @@ fn handle(request: &Value) -> Result<Value> {
         ),
         "apply" => {
             let subject = backend::Subject::from_value(&request["subject"])?;
-            // Absent means false; an explicit null is refused, as before.
             let reset = request.get("reset").cloned().unwrap_or(Value::Bool(false));
             if request.get("changes").is_none() || request.get("review_token").is_none() {
                 return Err(invalid());
