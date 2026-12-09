@@ -63,18 +63,27 @@ pub fn public_reason(error: &PolicyError) -> Option<&'static str> {
 
 pub const MAX_OUTPUT: usize = 1024 * 1024;
 
-/// Reverse-DNS Flatpak application ID with at least three components.
+/// Flatpak's application-ID grammar, as enforced by `flatpak_is_valid_name`.
+///
+/// An ID is at most 255 bytes and has at least three non-empty, dot-separated
+/// components. Each component starts with an ASCII letter or underscore and
+/// continues with ASCII letters, digits or underscores; the last component may
+/// also contain `-`, including as its first character. The first component can
+/// never be the last, so an accepted ID never begins with `-` or `.`.
 pub fn app_identity(value: &str) -> Result<&str> {
+    fn component(part: &str, last: bool) -> bool {
+        let allowed = |c: u8| c.is_ascii_alphabetic() || c == b'_' || (last && c == b'-');
+        let mut bytes = part.bytes();
+        bytes.next().is_some_and(allowed) && bytes.all(|c| allowed(c) || c.is_ascii_digit())
+    }
     let parts = value.split('.').collect::<Vec<_>>();
-    let part = |p: &str| {
-        let b = p.as_bytes();
-        !b.is_empty()
-            && (b[0].is_ascii_alphabetic() || b[0] == b'_')
-            && b[1..]
-                .iter()
-                .all(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'-')
-    };
-    if value.len() > 255 || parts.len() < 3 || !parts.iter().all(|p| part(p)) {
+    let valid = value.len() <= 255
+        && parts.split_last().is_some_and(|(last, leading)| {
+            leading.len() >= 2
+                && leading.iter().all(|p| component(p, false))
+                && component(last, true)
+        });
+    if !valid {
         return refused("invalid application identity");
     }
     Ok(value)
@@ -89,4 +98,62 @@ pub fn hex64(value: &str) -> bool {
         && value
             .bytes()
             .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::app_identity;
+
+    #[test]
+    fn accepts_ids_flatpak_accepts() {
+        for id in [
+            "org.mozilla.firefox",
+            "io.gitlab.librewolf-community",
+            "org.virt_manager.virt-manager",
+            "com.qzandronum.Q-Zandronum",
+            "org.DolphinEmu.dolphin-emu",
+            "com.github._4lex4.ScanTailor-Advanced",
+            "net._86box._86Box",
+            "de._0x539.gobby",
+            "org.example.-leading-dash",
+            "a.b.c",
+        ] {
+            assert_eq!(app_identity(id).ok(), Some(id), "{id}");
+        }
+        let longest = format!("a{}.b.c", "a".repeat(250));
+        assert_eq!(longest.len(), 255);
+        assert!(app_identity(&longest).is_ok());
+    }
+
+    #[test]
+    fn rejects_ids_flatpak_rejects() {
+        let overlong = format!("a{}.b.c", "a".repeat(251));
+        for id in [
+            "",
+            "org",
+            "org.example",
+            "-org.example.App",
+            "--reset.example.App",
+            "org.exa-mple.App",
+            "org-example.Foo.App",
+            ".org.example.App",
+            "org.example.App.",
+            "org..example.App",
+            "org.example..",
+            "..",
+            "org.example.0App",
+            "org.9example.App",
+            "org.example.App/../x",
+            "org.example.App name",
+            "org.example.App\n",
+            "org.example.App\0",
+            "org.example.Äpp",
+            "org.example.Ａpp",
+            "org.example.App=1",
+            "org.example.App\u{200b}",
+            overlong.as_str(),
+        ] {
+            assert!(app_identity(id).is_err(), "{id:?}");
+        }
+    }
 }

@@ -602,6 +602,30 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn dashed_id_is_always_an_operand_after_the_boundary() {
+        let fake = Fake::new();
+        let run = |a: &[String], d| fake.run(a, d);
+        let subject = Subject::from_value(&json!({"app_id": "org.example.-reset"})).unwrap();
+        let token = inspect(&run, &subject).unwrap()["review_token"].clone();
+        let result = apply_reviewed(&run, &subject, &token, &json!([]), &json!(true)).unwrap();
+        assert_eq!(result["status"], "applied");
+        let calls = fake.calls.borrow();
+        assert!(
+            calls
+                .iter()
+                .any(|c| c.join(" ") == "override --user --reset -- org.example.-reset")
+        );
+        for call in calls.iter() {
+            let boundary = call.iter().position(|a| a == "--");
+            for (index, arg) in call.iter().enumerate() {
+                if arg == "org.example.-reset" {
+                    assert!(boundary.is_some_and(|b| b < index), "{call:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn reset_is_exclusive_and_unchanged_needs_no_write() {
         let fake = Fake::new();
         let run = |a: &[String], d| fake.run(a, d);
