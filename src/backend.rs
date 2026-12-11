@@ -17,13 +17,28 @@ use std::{
 };
 
 pub const DEADLINE: Duration = Duration::from_secs(15);
-const PASSED_ENV: [&str; 5] = [
+const PASSED_ENV: [&str; 6] = [
     "HOME",
+    "FLATPAK_USER_DIR",
     "XDG_DATA_HOME",
     "XDG_CONFIG_HOME",
     "XDG_RUNTIME_DIR",
     "DBUS_SESSION_BUS_ADDRESS",
 ];
+
+/// Read-backs must see the same installations as the libflatpak transaction,
+/// which honours the caller's `FLATPAK_USER_DIR`.
+fn child_environment(command: &mut Command, lookup: impl Fn(&str) -> Option<std::ffi::OsString>) {
+    for key in PASSED_ENV {
+        if let Some(value) = lookup(key) {
+            command.env(key, value);
+        }
+    }
+    command
+        .env("PATH", "/usr/bin")
+        .env("LANG", "C.UTF-8")
+        .env("LC_ALL", "C.UTF-8");
+}
 
 /// Run the flatpak CLI with one byte bound over both pipes and a deadline, then
 /// kill its whole process group: descendants may hold the pipes open.
@@ -37,15 +52,7 @@ pub fn run_flatpak(args: &[String], deadline: Instant) -> Result<String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0);
-    for key in PASSED_ENV {
-        if let Some(value) = std::env::var_os(key) {
-            command.env(key, value);
-        }
-    }
-    command
-        .env("PATH", "/usr/bin")
-        .env("LANG", "C.UTF-8")
-        .env("LC_ALL", "C.UTF-8");
+    child_environment(&mut command, |key| std::env::var_os(key));
     let mut child = command
         .spawn()
         .map_err(|_| PolicyError("Flatpak backend is unavailable".into()))?;
@@ -559,6 +566,30 @@ pub(crate) mod tests {
             app_id: "org.example.App".into(),
             scope: "user".into(),
         }
+    }
+
+    #[test]
+    fn flatpak_cli_sees_the_callers_user_installation() {
+        let mut command = Command::new("/usr/bin/flatpak");
+        command.env_clear();
+        child_environment(&mut command, |key| match key {
+            "FLATPAK_USER_DIR" => Some("/srv/user-installation".into()),
+            "FLATPAK_SYSTEM_DIR" | "LD_PRELOAD" => Some("/elsewhere".into()),
+            _ => None,
+        });
+        let envs: Vec<_> = command
+            .get_envs()
+            .map(|(k, v)| (k.to_owned(), v.map(ToOwned::to_owned)))
+            .collect();
+        assert!(envs.contains(&(
+            "FLATPAK_USER_DIR".into(),
+            Some("/srv/user-installation".into())
+        )));
+        assert!(
+            !envs
+                .iter()
+                .any(|(k, _)| k == "FLATPAK_SYSTEM_DIR" || k == "LD_PRELOAD")
+        );
     }
 
     #[test]
