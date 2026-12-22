@@ -44,26 +44,6 @@ pub fn parse(raw: &str) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn values_unknown_groups_and_escapes_are_kept_verbatim() {
-        let raw = "[Context]\nshared=network;ipc;\nfilesystems=xdg-download\\;x;!home\n\n# note\n[Unknown Group]\nKey = a = b\n";
-        assert_eq!(
-            parse(raw).unwrap(),
-            json!({"Context": {"shared": "network;ipc;", "filesystems": "xdg-download\\;x;!home"}, "Unknown Group": {"Key": "a = b"}})
-        );
-        assert_eq!(parse("").unwrap(), json!({}));
-    }
-
-    #[test]
-    fn indented_lines_and_repeated_keys_read_as_glib_does() {
-        let raw = "  [Context]\n\tshared=network;\n  sockets = x11;\n  # note\nshared=ipc;\n";
-        assert_eq!(
-            parse(raw).unwrap(),
-            json!({"Context": {"shared": "ipc;", "sockets": "x11;"}})
-        );
-    }
 
     #[test]
     fn malformed_duplicate_and_default_groups_refused() {

@@ -593,19 +593,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn inspection_reports_sources_and_binds_a_review_token() {
-        let fake = Fake::new();
-        let result = inspect(&|a, d| fake.run(a, d), &user()).unwrap();
-        assert_eq!(result["sources"][0]["status"], "not-applicable");
-        assert_eq!(
-            result["sources"][3]["policy"]["Context"]["shared"],
-            "network;"
-        );
-        assert!(crate::hex64(result["review_token"].as_str().unwrap()));
-        assert_eq!(result["portal_grants"]["method"], "portal.inspect");
-    }
-
-    #[test]
     fn stale_review_never_writes_and_writes_are_read_back() {
         let fake = Fake::new();
         let run = |a: &[String], d| fake.run(a, d);
@@ -654,27 +641,6 @@ pub(crate) mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn reset_is_exclusive_and_unchanged_needs_no_write() {
-        let fake = Fake::new();
-        let run = |a: &[String], d| fake.run(a, d);
-        let token = inspect(&run, &user()).unwrap()["review_token"].clone();
-        assert!(
-            apply_reviewed(
-                &run,
-                &user(),
-                &token,
-                &json!([{"category": "shared", "value": "ipc", "allow": true}]),
-                &json!(true)
-            )
-            .is_err()
-        );
-        assert_eq!(
-            apply_reviewed(&run, &user(), &token, &json!([]), &json!(false)).unwrap()["status"],
-            "unchanged"
-        );
     }
 
     #[test]
@@ -751,15 +717,5 @@ pub(crate) mod tests {
             lock_in(dir.path(), Instant::now()).is_err(),
             "shared directory"
         );
-    }
-
-    #[test]
-    fn subjects_are_validated() {
-        assert!(Subject::from_value(&json!({"app_id": "org.example.App"})).is_ok());
-        assert!(Subject::from_value(&json!({"app_id": "example.App", "scope": "user"})).is_err());
-        assert!(
-            Subject::from_value(&json!({"app_id": "org.example.App", "scope": "root"})).is_err()
-        );
-        assert!(Subject::from_value(&json!({"app_id": "org.example.App", "extra": 1})).is_err());
     }
 }

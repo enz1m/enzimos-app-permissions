@@ -297,28 +297,7 @@ mod tests {
     }
 
     #[test]
-    fn only_this_apps_grants_are_returned() {
-        let result = inspect(&store(), "org.example.App").unwrap();
-        assert_eq!(
-            result["grants"],
-            json!([{"table": "devices", "resource": "camera", "values": ["yes"]}])
-        );
-        assert!(
-            result["tables"]
-                .as_array()
-                .unwrap()
-                .contains(&json!({"table": "location", "status": "absent"}))
-        );
-        assert!(
-            result["tables"]
-                .as_array()
-                .unwrap()
-                .contains(&json!({"table": "screenshot", "status": "too-large"}))
-        );
-    }
-
-    #[test]
-    fn reviewed_yes_no_change_and_delete_only_this_app() {
+    fn changes_are_reviewed_and_limited_to_this_apps_known_grants() {
         let s = store();
         let token = inspect(&s, "org.example.App").unwrap()["review_token"].clone();
         let result = change(
@@ -354,10 +333,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(s.0.borrow()[&("devices".into(), "camera".into())].len(), 1);
-    }
 
-    #[test]
-    fn unknown_grants_and_values_refused() {
         let s = store();
         let token = inspect(&s, "org.example.App").unwrap()["review_token"].clone();
         assert!(

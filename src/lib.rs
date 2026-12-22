@@ -105,7 +105,7 @@ mod tests {
     use super::app_identity;
 
     #[test]
-    fn accepts_ids_flatpak_accepts() {
+    fn app_ids_match_flatpak_rules() {
         for id in [
             "org.mozilla.firefox",
             "io.gitlab.librewolf-community",
@@ -123,10 +123,7 @@ mod tests {
         let longest = format!("a{}.b.c", "a".repeat(250));
         assert_eq!(longest.len(), 255);
         assert!(app_identity(&longest).is_ok());
-    }
 
-    #[test]
-    fn rejects_ids_flatpak_rejects() {
         let overlong = format!("a{}.b.c", "a".repeat(251));
         for id in [
             "",
