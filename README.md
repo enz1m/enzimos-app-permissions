@@ -5,6 +5,11 @@ Flatpak's own `info --show-permissions` context is returned beside metadata and
 system/user global/app source policies. Unknown groups and escaped values remain
 visible. Launch-time arguments and runtime conditions can change the effective permissions.
 
+<p align="center">
+  <a href="docs/screenshots/settings.webp"><img src="docs/screenshots/settings.webp" width="800" alt="Settings listing installed Flatpak apps with the access each one has and a Permissions button"></a>
+  <br><sub>App permissions in Settings</sub>
+</p>
+
 User writes require a matching reviewed snapshot, validated identity and a bounded
 set of CLI options. System-wide policy is read-only. User overrides can restrict both user-installed
 and system-installed apps for the current user. Changed or unavailable
