@@ -6,7 +6,7 @@ system/user global/app source policies. Unknown groups and escaped values remain
 visible. Launch-time arguments and runtime conditions can change the effective permissions.
 
 <p align="center">
-  <a href="docs/screenshots/settings.webp"><img src="docs/screenshots/settings.webp" width="800" alt="Settings listing installed Flatpak apps with the access each one has and a Permissions button"></a>
+  <a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" width="800" alt="Settings listing installed Flatpak apps with the access each one has and a Permissions button"></a>
   <br><sub>App permissions in Settings</sub>
 </p>
 
