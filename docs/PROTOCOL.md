@@ -113,5 +113,6 @@ Confirmation always re-resolves and checks the exact token, including for an
 unchanged/no-op update. Permission edits during update may only add restrictions;
 existing restrictions remain. Success requires actual installed commit readback.
 Progress uses update.progress. Final status is updated; failed/partial deployment
-is not a success or rollback. Plans can have no operations when already current,
+is not a success or rollback. `installation-failed` carries the fixed `reason`
+of the package that failed, or null. Plans can have no operations when already current,
 and the response identifies the installed baseline, token, and `no_update`.

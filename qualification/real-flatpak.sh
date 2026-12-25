@@ -56,6 +56,11 @@ user flatpak build-export repo app stable >/dev/null
 review=$(call '{"schema_version":1,"method":"update.review","app_id":"dev.enzim.Test","remote":"local"}')
 [[ $(field 'r["result"]["plan"]["permission_additions"][0]["requested"]' <<<"$review") == ipc ]] || fail update consent
 token=$(field 'r["result"]["plan"]["review_token"]' <<<"$review")
+repo_config=home/.local/share/flatpak/repo/config
+cp "$repo_config" config.saved && sed -i '/^min-free-space/d; /^\[core\]$/a min-free-space-size=9999999GB' "$repo_config"
+full=$(call '{"schema_version":1,"method":"update.confirm","app_id":"dev.enzim.Test","remote":"local","review_token":"'"$token"'","changes":[]}')
+[[ $(field 'r["result"]["status"], r["result"]["reason"]' <<<"$full") == *installation-failed*out-of-space* ]] || fail "full disk reason: $full"
+cp config.saved "$repo_config"
 updated=$(call '{"schema_version":1,"method":"update.confirm","app_id":"dev.enzim.Test","remote":"local","review_token":"'"$token"'","changes":[{"category":"shared","value":"ipc","allow":false}]}')
 [[ $(field 'r["result"]["status"]' <<<"$updated") == updated ]] || fail update
 inspect=$(call '{"schema_version":1,"method":"inspect","subject":{"app_id":"dev.enzim.Test","scope":"user"}}')

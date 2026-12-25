@@ -235,6 +235,7 @@ struct Context<'a> {
     remote: Value,
     prepared: Option<Value>,
     refusal: Option<String>,
+    failed_operation: Option<&'static str>,
     policy_written: bool,
     progress: Option<&'a mut (dyn FnMut(Value) + 'a)>,
     operation_number: usize,
@@ -412,6 +413,21 @@ unsafe extern "C" fn on_ready(tx: Ptr, data: Ptr) -> c_int {
             0
         }
     }
+}
+
+/// The transaction's own error says only that it was aborted; the cause is known here.
+#[allow(unsafe_code, reason = "Native pointer or callback ABI.")]
+unsafe extern "C" fn on_operation_error(
+    _tx: Ptr,
+    _operation: Ptr,
+    error: *const ffi::GError,
+    _details: c_int,
+    data: Ptr,
+) -> c_int {
+    touch();
+    let context = unsafe { &mut *(data as *mut Context) };
+    context.failed_operation = unsafe { ffi::Failure::from_error(error) }.reason;
+    0
 }
 
 /// Monotonic milliseconds of the last transaction signal, for the stall watchdog.
@@ -846,6 +862,7 @@ fn deploy<'a>(
         remote: remote_value,
         prepared: None,
         refusal: None,
+        failed_operation: None,
         policy_written: false,
         progress,
         operation_number: 0,
@@ -877,6 +894,14 @@ fn deploy<'a>(
             std::ptr::null_mut(),
             0,
         );
+        ffi::g_signal_connect_data(
+            tx.0,
+            c"operation-error".as_ptr(),
+            on_operation_error as Ptr,
+            data,
+            std::ptr::null_mut(),
+            0,
+        );
     }
     let completed = ffi::call(
         |e| unsafe { ffi::flatpak_transaction_run(tx.0, cancellable, e) },
@@ -891,6 +916,7 @@ fn deploy<'a>(
         return Err(PolicyError(refusal));
     }
     let (prepared, policy_written) = (context.prepared.take(), context.policy_written);
+    let failed_operation = context.failed_operation;
     for entry in context.operations.drain(..) {
         drop(unsafe { Box::from_raw(entry) });
     }
@@ -904,7 +930,11 @@ fn deploy<'a>(
             };
         }
         // A restriction may remain after a failed deployment; report it, never roll back blindly.
-        return Ok(json!({"status": "installation-failed", "policy_written": policy_written}));
+        return Ok(json!({
+            "status": "installation-failed",
+            "reason": failed_operation.or(failure.reason),
+            "policy_written": policy_written,
+        }));
     }
     let Some(prepared) = prepared else {
         return refused("transaction did not complete");

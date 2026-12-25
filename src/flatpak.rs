@@ -170,6 +170,25 @@ pub struct Failure {
     pub reason: Option<&'static str>,
 }
 
+impl Failure {
+    /// Reads a borrowed error, which may be null.
+    #[allow(unsafe_code, reason = "GLib/libflatpak ABI.")]
+    pub unsafe fn from_error(error: *const GError) -> Self {
+        if error.is_null() {
+            return Self {
+                not_installed: false,
+                reason: None,
+            };
+        }
+        let (domain, code) = unsafe { ((*error).domain, (*error).code) };
+        let flatpak = domain == unsafe { flatpak_error_quark() };
+        Self {
+            not_installed: flatpak && code == ERROR_NOT_INSTALLED,
+            reason: classify(flatpak, domain == unsafe { g_io_error_quark() }, code),
+        }
+    }
+}
+
 /// Bounded public reason for a GError; never its message, which can carry
 /// paths, URLs or remote-supplied text.
 pub fn classify(flatpak: bool, io: bool, code: c_int) -> Option<&'static str> {
@@ -199,18 +218,11 @@ pub fn call<T>(
     if error.is_null() && !failed(&value) {
         return Ok(value);
     }
-    let (mut not_installed, mut reason) = (false, None);
+    let failure = unsafe { Failure::from_error(error) };
     if !error.is_null() {
-        let (domain, code) = unsafe { ((*error).domain, (*error).code) };
-        let flatpak = domain == unsafe { flatpak_error_quark() };
-        not_installed = flatpak && code == ERROR_NOT_INSTALLED;
-        reason = classify(flatpak, domain == unsafe { g_io_error_quark() }, code);
         unsafe { g_error_free(error) };
     }
-    Err(Failure {
-        not_installed,
-        reason,
-    })
+    Err(failure)
 }
 
 pub fn object(f: impl FnOnce(*mut *mut GError) -> Ptr) -> std::result::Result<Object, Failure> {
