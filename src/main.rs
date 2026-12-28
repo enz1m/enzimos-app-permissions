@@ -41,6 +41,12 @@ fn handle(request: &Value) -> Result<Value> {
             &backend::run_flatpak,
             &backend::Subject::from_value(&request["subject"])?,
         ),
+        "toggle" => backend::toggle(
+            &backend::run_flatpak,
+            &backend::Subject::from_value(&request["subject"])?,
+            &request["review_token"],
+            &request["change"],
+        ),
         "apply" => {
             let subject = backend::Subject::from_value(&request["subject"])?;
             let reset = request.get("reset").cloned().unwrap_or(Value::Bool(false));

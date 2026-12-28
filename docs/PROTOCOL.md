@@ -16,6 +16,7 @@ GError domain and code or a fixed refusal, never from a message, path or URL.
 | Method | Fields | Result |
 | --- | --- | --- |
 | `inspect` | `subject: {app_id, scope: user or system}` | commit, metadata, Flatpak computed context, four source layers, review token, limitations |
+| `toggle` | subject, review_token, change | reversible per-app denial with the same readback as `apply` |
 | `apply` | subject, review_token, changes, optional reset | verified new snapshot or explicit readback unavailable |
 | `portal.inspect` | app_id | only that app's remembered grants, available/absent/too-large tables, review token |
 | `install.review` | app_id, configured user remote name, optional branch/arch | resolved app/runtime commit and metadata plan; aborted before deployment |
@@ -23,6 +24,11 @@ GError domain and code or a fixed refusal, never from a message, path or URL.
 | `update.review` | app_id, remote, optional installation | resolved update plan and permission changes |
 | `update.confirm` | app_id, remote, optional installation, review_token, changes | re-resolved update plan, retained restrictions, and installed commit readback |
 | `portal.change` | app_id, review_token, table, resource, values | modified grant and readback; values null resets only this app's grant |
+
+For `toggle`, supply one edit using the denial form of the value. Setting
+`allow` to false moves any prior per-app user entry into the corresponding
+`X-enzim` group in the same override file. Setting it to true removes that
+denial and restores the entry or inherits policy if there was none.
 
 An override edit is `{category, value, allow}`. Supported categories are
 `shared`, `sockets`, `devices`, `features`, `filesystems`, `session_bus`,

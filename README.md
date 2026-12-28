@@ -10,8 +10,8 @@ visible. Launch-time arguments and runtime conditions can change the effective p
   <br><sub>App permissions in Settings</sub>
 </p>
 
-User writes require a matching reviewed snapshot, validated identity and a bounded
-set of CLI options. System-wide policy is read-only. User overrides can restrict both user-installed
+User writes require a matching reviewed snapshot, validated identity and a validated
+edit. System-wide policy is read-only. User overrides can restrict both user-installed
 and system-installed apps for the current user. Changed or unavailable
 policy blocks writes. Writes report readback failures separately and never blindly
 undo an unknown state. Apps must restart to use changed static sandbox policy.
@@ -21,7 +21,7 @@ method to read remembered portal grants. Broad static access can bypass them.
 
 `enzimos-app-permissions` is one Rust binary: a single bounded JSON request on
 stdin, one final JSON response on stdout. See the [protocol](docs/PROTOCOL.md) for request fields and optional progress frames. Methods include `inspect`,
-`apply`, `portal.inspect`, `portal.change`, `install.review`/`install.confirm`
+`apply`, `toggle`, `portal.inspect`, `portal.change`, `install.review`/`install.confirm`
 and `update.review`/`update.confirm`. Transactions use libflatpak directly; the
 review runs in the transaction's `ready` callback, so a confirm deploys only an
 exactly reviewed plan, after writing any reviewed restrictions.

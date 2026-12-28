@@ -16,6 +16,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod toggle;
+pub use toggle::toggle;
+
 pub const DEADLINE: Duration = Duration::from_secs(15);
 const PASSED_ENV: [&str; 6] = [
     "HOME",
@@ -352,6 +355,10 @@ fn apply_reviewed(
     args.extend(options);
     args.extend(strings(&["--", &subject.app_id]));
     execute(&args, Instant::now() + DEADLINE)?;
+    readback(execute, subject)
+}
+
+fn readback(execute: Execute, subject: &Subject) -> Result<Value> {
     // A readback failure leaves the applied policy unverified and makes rollback unsafe.
     Ok(match inspect(execute, subject) {
         Ok(after) => json!({"status": "applied", "snapshot": after, "restart_required": true}),
