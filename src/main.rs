@@ -2,7 +2,7 @@
 //! One bounded JSON request on stdin, one JSON response on stdout; policy is
 //! never mutated implicitly. Refusals never echo the request, paths or stderr.
 use enzimos_app_permissions::{
-    MAX_OUTPUT, PolicyError, Result, backend, portals,
+    MAX_OUTPUT, PolicyError, Result, access, backend, portals,
     transactions::{self, Target},
 };
 use serde_json::{Value, json};
@@ -61,6 +61,7 @@ fn handle(request: &Value) -> Result<Value> {
                 &reset,
             )
         }
+        "access.compare" => access::compare(&request["apps"]),
         "portal.inspect" => portals::inspect(&portals::SessionStore::connect()?, text("app_id")?),
         "portal.change" => {
             if request.get("values").is_none() {
@@ -148,6 +149,7 @@ fn main() -> std::process::ExitCode {
             std::process::ExitCode::SUCCESS
         }
         Err(error) => {
+            eprintln!("enzimos-app-permissions: refused: {}", error.0);
             let mut reply = json!({"ok": false, "error": "policy-request-unavailable"});
             if let Some(reason) = enzimos_app_permissions::public_reason(&error) {
                 reply["reason"] = json!(reason);

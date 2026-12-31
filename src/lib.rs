@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Native Flatpak policy inspection, guarded user override writes, remembered
 //! portal grants and reviewed libflatpak transactions for Store and Settings.
+pub mod access;
 pub mod backend;
 pub mod flatpak;
 pub mod keyfile;
@@ -30,13 +31,15 @@ pub mod reason {
     pub const INVALID_DATA: &str = "invalid-data";
     pub const OUT_OF_SPACE: &str = "out-of-space";
     pub const NOT_AUTHORIZED: &str = "not-authorized";
+    /// The system refuses callers outside an active local desktop session.
+    pub const NOT_ALLOWED_HERE: &str = "not-allowed-here";
     pub const TIMED_OUT: &str = "timed-out";
     pub const APP_NOT_RESOLVED: &str = "app-not-resolved";
     pub const INSTALLED_SOURCE_CHANGED: &str = "installed-source-changed";
     pub const NOT_INSTALLED: &str = "not-installed";
     pub const REVIEW_STALE: &str = "review-stale";
     pub const REVIEW_INCOMPLETE: &str = "review-incomplete";
-    pub const ALL: [&str; 15] = [
+    pub const ALL: [&str; 16] = [
         RUNTIME_UNAVAILABLE,
         APP_NOT_FOUND,
         REMOTE_NOT_FOUND,
@@ -46,6 +49,7 @@ pub mod reason {
         INVALID_DATA,
         OUT_OF_SPACE,
         NOT_AUTHORIZED,
+        NOT_ALLOWED_HERE,
         TIMED_OUT,
         APP_NOT_RESOLVED,
         INSTALLED_SOURCE_CHANGED,

@@ -18,6 +18,35 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Whether access to the home folder already includes this folder. Flatpak hides
+/// `~/.var/app` and its own installation from it unless they are asked for by
+/// name, so those, what is in them and what holds them never count as included.
+fn shown_by_home(item: &str) -> bool {
+    const HIDDEN: [&[&str]; 2] = [&[".var", "app"], &[".local", "share", "flatpak"]];
+    let item = [":ro", ":rw", ":create"]
+        .iter()
+        .find_map(|mode| item.strip_suffix(mode))
+        .unwrap_or(item);
+    let (base, rest) = item.split_once('/').unwrap_or((item, ""));
+    let mut path = match base {
+        "~" | "home" if !rest.is_empty() => Vec::new(),
+        "xdg-data" => vec![".local", "share"],
+        "xdg-state" => vec![".local", "state"],
+        "xdg-config" => vec![".config"],
+        "xdg-cache" => vec![".cache"],
+        "xdg-desktop" | "xdg-documents" | "xdg-download" | "xdg-music" | "xdg-pictures"
+        | "xdg-public-share" | "xdg-templates" | "xdg-videos" => vec![base],
+        _ => return false,
+    };
+    if item.contains('/') {
+        path.extend(rest.split('/'));
+    }
+    !path.iter().any(|part| matches!(*part, "" | "." | ".."))
+        && !HIDDEN
+            .iter()
+            .any(|hidden| path.iter().zip(*hidden).all(|(part, name)| part == name))
+}
+
 /// Conservative declared-access delta, never an invented effective context.
 /// Flatpak computes effective policy; only clearly equal or reduced known
 /// declarations avoid a prompt, and anything unknown or conditional is listed.
@@ -43,6 +72,34 @@ pub fn permission_additions(previous: &Value, current: &Value) -> Vec<Value> {
             .unwrap_or_default()
     };
     let mut additions = Vec::new();
+    // Broad access an app already had includes these.
+    let had = |key: &str, item: &str| {
+        let before = previous["Context"][key].as_str().unwrap_or("");
+        let has = |wanted: &str| before.split(';').any(|value| value == wanted);
+        if has(&format!("!{item}")) {
+            return false;
+        }
+        match key {
+            "devices" => has("all") && matches!(item, "dri" | "kvm" | "input" | "usb"),
+            "filesystems" => {
+                !before.contains('!') && (has("home") || has("host")) && shown_by_home(item)
+            }
+            _ => false,
+        }
+    };
+    // What the bus proxy grants for a name: its own rule or a pattern above it.
+    let bus_level = |rules: &Value, name: &str, own_only: bool| {
+        let own = rules.get(name).and_then(Value::as_str);
+        if own.is_some() && (own_only || level(own).is_none()) {
+            return level(own);
+        }
+        name.match_indices('.')
+            .filter_map(|(at, _)| rules.get(format!("{}.*", name.get(..at)?)))
+            .map(|rule| level(rule.as_str()))
+            .fold(Some(level(own).unwrap_or(0)), |known, rule| {
+                Some(known?.max(rule?))
+            })
+    };
     for group in keys(previous).union(&keys(current)) {
         if group == "Application" || group == "Runtime" {
             continue;
@@ -52,6 +109,15 @@ pub fn permission_additions(previous: &Value, current: &Value) -> Vec<Value> {
             let value = values.get(key.as_str()).and_then(Value::as_str);
             let before = old.get(key.as_str()).and_then(Value::as_str);
             if before == value {
+                continue;
+            }
+            // A rule that is new, changed or gone matters only if the app reaches more.
+            if (group == "Session Bus Policy" || group == "System Bus Policy")
+                && matches!(
+                    (bus_level(values, key, false), bus_level(old, key, true)),
+                    (Some(now), Some(known)) if now <= known
+                )
+            {
                 continue;
             }
             if group == "Context" && LISTS.contains(&key.as_str()) {
@@ -90,6 +156,7 @@ pub fn permission_additions(previous: &Value, current: &Value) -> Vec<Value> {
                             })
                         });
                     }
+                    new.retain(|item| !had(key, item));
                     let removed = seen
                         .iter()
                         .filter(|i| i.starts_with('!') && !wanted.contains(i))
@@ -106,10 +173,6 @@ pub fn permission_additions(previous: &Value, current: &Value) -> Vec<Value> {
             } else {
                 value
             };
-            let bus = group == "Session Bus Policy" || group == "System Bus Policy";
-            if bus && matches!((level(value), level(before)), (Some(v), Some(b)) if v <= b) {
-                continue;
-            }
             additions
                 .push(json!({"group": group, "key": key, "previous": before, "requested": value}));
         }
@@ -235,7 +298,7 @@ struct Context<'a> {
     remote: Value,
     prepared: Option<Value>,
     refusal: Option<String>,
-    failed_operation: Option<&'static str>,
+    failed_operation: Option<ffi::Failure>,
     policy_written: bool,
     progress: Option<&'a mut (dyn FnMut(Value) + 'a)>,
     operation_number: usize,
@@ -426,7 +489,7 @@ unsafe extern "C" fn on_operation_error(
 ) -> c_int {
     touch();
     let context = unsafe { &mut *(data as *mut Context) };
-    context.failed_operation = unsafe { ffi::Failure::from_error(error) }.reason;
+    context.failed_operation = Some(unsafe { ffi::Failure::from_error(error) });
     0
 }
 
@@ -916,7 +979,7 @@ fn deploy<'a>(
         return Err(PolicyError(refusal));
     }
     let (prepared, policy_written) = (context.prepared.take(), context.policy_written);
-    let failed_operation = context.failed_operation;
+    let failed_operation = context.failed_operation.take();
     for entry in context.operations.drain(..) {
         drop(unsafe { Box::from_raw(entry) });
     }
@@ -929,10 +992,15 @@ fn deploy<'a>(
                 None => Err(review_failure(failure)),
             };
         }
+        let failure = failed_operation.unwrap_or(failure);
+        eprintln!(
+            "enzimos-app-permissions: {action} of {app_id} failed: {}",
+            failure.detail
+        );
         // A restriction may remain after a failed deployment; report it, never roll back blindly.
         return Ok(json!({
             "status": "installation-failed",
-            "reason": failed_operation.or(failure.reason),
+            "reason": failure.reason,
             "policy_written": policy_written,
         }));
     }

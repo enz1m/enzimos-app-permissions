@@ -9,9 +9,11 @@ must supervise it with cancellation and an overall deadline/output bound.
 A refusal may add `reason`, one fixed code (`runtime-unavailable`,
 `app-not-found`, `remote-not-found`, `repository-unreachable`,
 `untrusted-source`, `needs-newer-flatpak`, `invalid-data`, `out-of-space`,
-`not-authorized`, `timed-out`, `app-not-resolved`, `installed-source-changed`,
+`not-authorized`, `not-allowed-here`, `timed-out`, `app-not-resolved`, `installed-source-changed`,
 `not-installed`, `review-stale`, `review-incomplete`). It is derived from the
 GError domain and code or a fixed refusal, never from a message, path or URL.
+`not-allowed-here` means that the system accepts the request only from the local
+desktop session. The full reason of a refusal or failure goes to stderr.
 
 | Method | Fields | Result |
 | --- | --- | --- |
@@ -122,3 +124,12 @@ Progress uses update.progress. Final status is updated; failed/partial deploymen
 is not a success or rollback. `installation-failed` carries the fixed `reason`
 of the package that failed, or null. Plans can have no operations when already current,
 and the response identifies the installed baseline, token, and `no_update`.
+
+## New access
+
+`access.compare` takes `apps`, up to 256 pairs `{"previous": text, "current": text}`
+of declared metadata, and changes nothing. `added` in the result holds one list
+of `[category, value]` for each pair, in the same order: what the current
+metadata gives the app that the previous one did not. It is the comparison
+behind `permission_additions`, without what stays inside the app's own data.
+The desktop uses it to tell each person once what updates changed.

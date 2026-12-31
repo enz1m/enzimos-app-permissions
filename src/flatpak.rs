@@ -127,6 +127,7 @@ unsafe extern "C" {
     pub fn flatpak_transaction_operation_get_metadata(op: Ptr) -> Ptr;
     pub fn flatpak_transaction_progress_get_progress(progress: Ptr) -> c_int;
     pub fn g_io_error_quark() -> u32;
+    pub fn g_dbus_error_quark() -> u32;
     pub fn g_key_file_to_data(
         keyfile: Ptr,
         length: *mut usize,
@@ -163,11 +164,12 @@ impl Drop for Object {
     }
 }
 
-/// The outcome of a call taking `GError **`; error messages stay internal.
-/// Only a fixed reason code derived from the error domain and code leaves.
+/// The outcome of a call taking `GError **`. Callers get only a fixed reason
+/// code derived from the error domain and code; the message is for the log.
 pub struct Failure {
     pub not_installed: bool,
     pub reason: Option<&'static str>,
+    pub detail: String,
 }
 
 impl Failure {
@@ -178,16 +180,25 @@ impl Failure {
             return Self {
                 not_installed: false,
                 reason: None,
+                detail: String::new(),
             };
         }
         let (domain, code) = unsafe { ((*error).domain, (*error).code) };
         let flatpak = domain == unsafe { flatpak_error_quark() };
         Self {
             not_installed: flatpak && code == ERROR_NOT_INSTALLED,
-            reason: classify(flatpak, domain == unsafe { g_io_error_quark() }, code),
+            reason: if domain == unsafe { g_dbus_error_quark() } && code == DBUS_ACCESS_DENIED {
+                Some(crate::reason::NOT_ALLOWED_HERE)
+            } else {
+                classify(flatpak, domain == unsafe { g_io_error_quark() }, code)
+            },
+            detail: text(unsafe { (*error).message }).unwrap_or_default(),
         }
     }
 }
+
+/// `G_DBUS_ERROR_ACCESS_DENIED`.
+const DBUS_ACCESS_DENIED: c_int = 9;
 
 /// Bounded public reason for a GError; never its message, which can carry
 /// paths, URLs or remote-supplied text.
