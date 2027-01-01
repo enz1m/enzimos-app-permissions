@@ -23,6 +23,7 @@ pub fn refused<T>(message: &str) -> Result<T> {
 /// never carry paths, URLs, remote-supplied text or GLib messages.
 pub mod reason {
     pub const RUNTIME_UNAVAILABLE: &str = "runtime-unavailable";
+    pub const DOWNLOAD_NOT_FOUND: &str = "download-not-found";
     pub const APP_NOT_FOUND: &str = "app-not-found";
     pub const REMOTE_NOT_FOUND: &str = "remote-not-found";
     pub const REPOSITORY_UNREACHABLE: &str = "repository-unreachable";
@@ -39,8 +40,9 @@ pub mod reason {
     pub const NOT_INSTALLED: &str = "not-installed";
     pub const REVIEW_STALE: &str = "review-stale";
     pub const REVIEW_INCOMPLETE: &str = "review-incomplete";
-    pub const ALL: [&str; 16] = [
+    pub const ALL: [&str; 17] = [
         RUNTIME_UNAVAILABLE,
+        DOWNLOAD_NOT_FOUND,
         APP_NOT_FOUND,
         REMOTE_NOT_FOUND,
         REPOSITORY_UNREACHABLE,

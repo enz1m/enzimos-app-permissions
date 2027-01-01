@@ -750,12 +750,23 @@ pub fn perform_in<'a>(
     result
 }
 
+// OSTree can wrap an HTTP error in a generic GError. Only recognize
+// its final status, never a number in a URL or a local missing file.
+fn transaction_reason(failure: &ffi::Failure) -> Option<&'static str> {
+    failure.reason.or_else(|| {
+        failure
+            .detail
+            .trim_end()
+            .ends_with("Server returned HTTP 404")
+            .then_some(crate::reason::DOWNLOAD_NOT_FOUND)
+    })
+}
+
 /// A review that failed before `ready`: the GError's fixed reason, or that the
 /// review is incomplete. Messages and paths never leave the worker.
 fn review_failure(failure: ffi::Failure) -> PolicyError {
     PolicyError(
-        failure
-            .reason
+        transaction_reason(&failure)
             .unwrap_or(crate::reason::REVIEW_INCOMPLETE)
             .into(),
     )
@@ -1000,7 +1011,7 @@ fn deploy<'a>(
         // A restriction may remain after a failed deployment; report it, never roll back blindly.
         return Ok(json!({
             "status": "installation-failed",
-            "reason": failure.reason,
+            "reason": transaction_reason(&failure),
             "policy_written": policy_written,
         }));
     }

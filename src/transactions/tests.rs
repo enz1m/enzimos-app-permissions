@@ -101,3 +101,15 @@ fn confirmation_edits_may_only_restrict() {
         assert_eq!(error.0, "transaction consent may only add restrictions");
     }
 }
+
+#[test]
+fn missing_download_reports_only_a_fixed_reason() {
+    let mut failure = ffi::Failure {
+        not_installed: false,
+        reason: None,
+        detail: "While fetching https://example.org/repo/object: Server returned HTTP 404".into(),
+    };
+    assert_eq!(transaction_reason(&failure), Some("download-not-found"));
+    failure.detail = "While fetching https://example.org/404: Server returned HTTP 500".into();
+    assert_eq!(transaction_reason(&failure), None);
+}
