@@ -45,6 +45,10 @@ last-writer-wins API, with reviewed-state validation and result readback; the
 portal does not offer a cross-client compare-and-swap. Installed portal concurrency
 and system-update behavior require integration testing in a disposable system.
 
+## Community
+
+Questions, ideas or something to show? Join the [enzimOS forum](https://forum.enzim.dev).
+
 ## License
 
 MIT; see [LICENSE](LICENSE).
